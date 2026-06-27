@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import User, Item, ExchangeProposal
-from keyboards import CONDITIONS, CATEGORY_EMOJI
+from keyboards import CONDITIONS, CATEGORY_EMOJI, CATEGORY_RU
 
 
 async def get_or_create_user(session: AsyncSession, telegram_user) -> User:
@@ -53,30 +53,40 @@ async def get_marketplace_items(session: AsyncSession, user_id: int, filter_type
 
 def format_item_card(item: Item, owner: User = None) -> str:
     emoji = CATEGORY_EMOJI.get(item.category, "👕")
-    status_label = {"closet": "🏠 In Closet", "for_sale": "💰 For Sale", "for_exchange": "🔄 For Exchange"}.get(item.status, item.status)
-    condition_label = CONDITIONS[int(item.condition)] if item.condition and item.condition.isdigit() else item.condition or "—"
+    category_ru = CATEGORY_RU.get(item.category, item.category)
+    status_label = {
+        "closet": "🏠 В гардеробе",
+        "for_sale": "💰 На продажу",
+        "for_exchange": "🔄 На обмен"
+    }.get(item.status, item.status)
+
+    condition_label = (
+        CONDITIONS[int(item.condition)]
+        if item.condition and item.condition.isdigit()
+        else item.condition or "—"
+    )
 
     lines = [
         f"{emoji} <b>{item.name}</b>",
-        f"📂 Category: {item.category.capitalize()}",
+        f"📂 Категория: {category_ru}",
     ]
     if item.brand:
-        lines.append(f"🏷 Brand: {item.brand}")
+        lines.append(f"🏷 Бренд: {item.brand}")
     if item.color:
-        lines.append(f"🎨 Color: {item.color}")
+        lines.append(f"🎨 Цвет: {item.color}")
     if item.size:
-        lines.append(f"📏 Size: {item.size}")
-    lines.append(f"🔧 Condition: {condition_label}")
+        lines.append(f"📏 Размер: {item.size}")
+    lines.append(f"🔧 Состояние: {condition_label}")
     if item.description:
         lines.append(f"📝 {item.description}")
     if item.price:
-        lines.append(f"💵 Price: {item.price} ₴")
-    lines.append(f"📊 Status: {status_label}")
+        lines.append(f"💵 Цена: {item.price} ₴")
+    lines.append(f"📊 Статус: {status_label}")
     if owner:
         name = owner.first_name
         if owner.last_name:
             name += f" {owner.last_name}"
-        lines.append(f"👤 Owner: {name}")
+        lines.append(f"👤 Владелец: {name}")
         if owner.username:
             lines.append(f"   @{owner.username}")
     return "\n".join(lines)

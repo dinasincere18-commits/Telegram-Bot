@@ -17,7 +17,8 @@ from handlers.add_item import (
 )
 from handlers.marketplace import (
     marketplace_handler, filter_callback, propose_exchange_callback,
-    offer_item_callback, accept_exchange_callback, decline_exchange_callback
+    offer_item_callback, accept_exchange_callback, decline_exchange_callback,
+    cancel_exchange_callback
 )
 from handlers.exchanges import exchanges_handler
 
@@ -29,72 +30,28 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def build_application() -> Application:
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
-    if not token:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable not set!")
-
-    app = Application.builder().token(token).build()
-
-    add_item_conv = ConversationHandler(
-        entry_points=[
-            CommandHandler("add", add_item_start),
-            MessageHandler(filters.Regex("^➕ Add Item$"), add_item_start),
-        ],
-        states={
-            PHOTO: [MessageHandler(filters.PHOTO, photo_received)],
-            NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, name_received)],
-            CATEGORY: [CallbackQueryHandler(category_callback, pattern="^(cat_|cancel$)")],
-            BRAND: [MessageHandler(filters.TEXT & ~filters.COMMAND, brand_received)],
-            COLOR: [CallbackQueryHandler(color_callback, pattern="^color_")],
-            SIZE: [CallbackQueryHandler(size_callback, pattern="^size_")],
-            CONDITION: [CallbackQueryHandler(condition_callback, pattern="^cond_")],
-            DESCRIPTION: [MessageHandler(filters.TEXT & ~filters.COMMAND, description_received)],
-            PRICE_OPT: [MessageHandler(filters.TEXT & ~filters.COMMAND, price_received)],
-        },
-        fallbacks=[
-            CommandHandler("cancel", cancel_handler),
-            MessageHandler(filters.Regex("^❌ Cancel$"), cancel_handler),
-        ],
-        allow_reentry=True,
-    )
-
-    app.add_handler(CommandHandler("start", start_handler))
-    app.add_handler(CommandHandler("help", help_handler))
-    app.add_handler(CommandHandler("mycloset", mycloset_handler))
-    app.add_handler(CommandHandler("market", marketplace_handler))
-    app.add_handler(CommandHandler("exchanges", exchanges_handler))
-
-    app.add_handler(add_item_conv)
-
-    app.add_handler(MessageHandler(filters.Regex("^👗 My Closet$"), mycloset_handler))
-    app.add_handler(MessageHandler(filters.Regex("^🛍 Marketplace$"), marketplace_handler))
-    app.add_handler(MessageHandler(filters.Regex("^🔄 Exchanges$"), exchanges_handler))
-    app.add_handler(MessageHandler(filters.Regex("^ℹ️ Help$"), help_handler))
-
-    app.add_handler(CallbackQueryHandler(manage_item_callback, pattern="^manage_"))
-    app.add_handler(CallbackQueryHandler(status_callback, pattern="^status_"))
-    app.add_handler(CallbackQueryHandler(delete_item_callback, pattern="^delete_"))
-    app.add_handler(CallbackQueryHandler(filter_callback, pattern="^(filter_|back_market|fcat_|fsize_)"))
-    app.add_handler(CallbackQueryHandler(propose_exchange_callback, pattern="^propose_"))
-    app.add_handler(CallbackQueryHandler(offer_item_callback, pattern="^offer_"))
-    app.add_handler(CallbackQueryHandler(accept_exchange_callback, pattern="^accept_"))
-    app.add_handler(CallbackQueryHandler(decline_exchange_callback, pattern="^decline_"))
-
-    return app
-
-
 async def post_init(application: Application) -> None:
     await init_db()
-    logger.info("Database initialized.")
+    logger.info("База данных инициализирована.")
+    # Устанавливаем команды бота на русском
+    await application.bot.set_my_commands([
+        ("start", "Главное меню"),
+        ("mycloset", "Мой гардероб"),
+        ("add", "Добавить вещь"),
+        ("market", "Маркетплейс"),
+        ("exchanges", "Мои обмены"),
+        ("cancel", "Отменить текущее действие"),
+        ("help", "Помощь"),
+    ])
 
 
 def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable not set!")
+        raise RuntimeError("Переменная окружения TELEGRAM_BOT_TOKEN не задана!")
 
-    logger.info("ClosetSwap bot starting...")
+    logger.info("Запуск бота ClosetSwap...")
+
     app = (
         Application.builder()
         .token(token)
@@ -105,7 +62,7 @@ def main():
     add_item_conv = ConversationHandler(
         entry_points=[
             CommandHandler("add", add_item_start),
-            MessageHandler(filters.Regex("^➕ Add Item$"), add_item_start),
+            MessageHandler(filters.Regex("^➕ Добавить вещь$"), add_item_start),
         ],
         states={
             PHOTO: [MessageHandler(filters.PHOTO, photo_received)],
@@ -120,30 +77,35 @@ def main():
         },
         fallbacks=[
             CommandHandler("cancel", cancel_handler),
-            MessageHandler(filters.Regex("^❌ Cancel$"), cancel_handler),
+            MessageHandler(filters.Regex("^❌ Отмена$"), cancel_handler),
         ],
         allow_reentry=True,
     )
 
+    # Основные команды
     app.add_handler(CommandHandler("start", start_handler))
     app.add_handler(CommandHandler("help", help_handler))
     app.add_handler(CommandHandler("mycloset", mycloset_handler))
     app.add_handler(CommandHandler("market", marketplace_handler))
     app.add_handler(CommandHandler("exchanges", exchanges_handler))
 
+    # Диалог добавления вещи
     app.add_handler(add_item_conv)
 
-    app.add_handler(MessageHandler(filters.Regex("^👗 My Closet$"), mycloset_handler))
-    app.add_handler(MessageHandler(filters.Regex("^🛍 Marketplace$"), marketplace_handler))
-    app.add_handler(MessageHandler(filters.Regex("^🔄 Exchanges$"), exchanges_handler))
-    app.add_handler(MessageHandler(filters.Regex("^ℹ️ Help$"), help_handler))
+    # Кнопки главного меню
+    app.add_handler(MessageHandler(filters.Regex("^👗 Мой гардероб$"), mycloset_handler))
+    app.add_handler(MessageHandler(filters.Regex("^🛍 Маркетплейс$"), marketplace_handler))
+    app.add_handler(MessageHandler(filters.Regex("^🔄 Обмены$"), exchanges_handler))
+    app.add_handler(MessageHandler(filters.Regex("^ℹ️ Помощь$"), help_handler))
 
+    # Inline-кнопки
     app.add_handler(CallbackQueryHandler(manage_item_callback, pattern="^manage_"))
     app.add_handler(CallbackQueryHandler(status_callback, pattern="^status_"))
     app.add_handler(CallbackQueryHandler(delete_item_callback, pattern="^delete_"))
     app.add_handler(CallbackQueryHandler(filter_callback, pattern="^(filter_|back_market|fcat_|fsize_)"))
     app.add_handler(CallbackQueryHandler(propose_exchange_callback, pattern="^propose_"))
     app.add_handler(CallbackQueryHandler(offer_item_callback, pattern="^offer_"))
+    app.add_handler(CallbackQueryHandler(cancel_exchange_callback, pattern="^cancel_exchange$"))
     app.add_handler(CallbackQueryHandler(accept_exchange_callback, pattern="^accept_"))
     app.add_handler(CallbackQueryHandler(decline_exchange_callback, pattern="^decline_"))
 

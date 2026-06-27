@@ -2,7 +2,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
 from database import SessionLocal, Item, User, ExchangeProposal
-from helpers import get_or_create_user, get_marketplace_items, format_item_card
+from helpers import get_or_create_user, get_marketplace_items, get_user_items, format_item_card
 from keyboards import (
     main_menu_keyboard, marketplace_filter_keyboard, filter_category_keyboard,
     filter_size_keyboard, item_actions_keyboard, exchange_offer_keyboard,
@@ -12,7 +12,7 @@ from keyboards import (
 
 async def marketplace_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "🛍 <b>Marketplace</b>\n\nBrowse items from other users:",
+        "🛍 <b>Маркетплейс</b>\n\nПросматривайте вещи других пользователей:",
         parse_mode="HTML",
         reply_markup=marketplace_filter_keyboard()
     )
@@ -24,18 +24,18 @@ async def filter_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "back_market":
         await query.edit_message_text(
-            "🛍 <b>Marketplace</b>\n\nBrowse items from other users:",
+            "🛍 <b>Маркетплейс</b>\n\nПросматривайте вещи других пользователей:",
             parse_mode="HTML",
             reply_markup=marketplace_filter_keyboard()
         )
         return
 
     if query.data == "filter_category":
-        await query.edit_message_text("📂 Choose a category:", reply_markup=filter_category_keyboard())
+        await query.edit_message_text("📂 Выберите категорию:", reply_markup=filter_category_keyboard())
         return
 
     if query.data == "filter_size":
-        await query.edit_message_text("📏 Choose a size:", reply_markup=filter_size_keyboard())
+        await query.edit_message_text("📏 Выберите размер:", reply_markup=filter_size_keyboard())
         return
 
     filter_type = "all"
@@ -52,7 +52,7 @@ async def filter_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         filter_type = "size"
         filter_value = query.data.replace("fsize_", "")
 
-    await query.edit_message_text("🔍 Loading items...")
+    await query.edit_message_text("🔍 Загружаем вещи...")
 
     async with SessionLocal() as session:
         user = await get_or_create_user(session, query.from_user)
@@ -60,13 +60,13 @@ async def filter_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if not items:
             await query.edit_message_text(
-                "😔 No items found for this filter.\n\nTry a different one!",
+                "😔 По вашему фильтру ничего не найдено.\n\nПопробуйте другой фильтр!",
                 reply_markup=marketplace_filter_keyboard()
             )
             return
 
         await query.edit_message_text(
-            f"🛍 Found <b>{len(items)}</b> item(s):",
+            f"🛍 Найдено <b>{len(items)}</b> вещ(и):",
             parse_mode="HTML"
         )
 
@@ -75,7 +75,12 @@ async def filter_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             owner = owner_result.scalar_one_or_none()
             caption = format_item_card(item, owner)
             is_owner = (owner and owner.telegram_id == query.from_user.id)
-            keyboard = item_actions_keyboard(item.id, owner.telegram_id if owner else 0, item.status, is_owner)
+            keyboard = item_actions_keyboard(
+                item.id,
+                owner.telegram_id if owner else 0,
+                item.status,
+                is_owner
+            )
 
             try:
                 await query.message.reply_photo(
@@ -96,19 +101,18 @@ async def propose_exchange_callback(update: Update, context: ContextTypes.DEFAUL
 
     async with SessionLocal() as session:
         user = await get_or_create_user(session, query.from_user)
-        from helpers import get_user_items
         my_items = await get_user_items(session, user.id)
         eligible = [i for i in my_items if i.status in ("closet", "for_exchange")]
 
     if not eligible:
         await query.answer(
-            "You have no items to offer. Add items to your closet first!",
+            "У вас нет вещей для предложения. Сначала добавьте вещи в гардероб!",
             show_alert=True
         )
         return
 
     await query.message.reply_text(
-        "🔄 <b>Propose Exchange</b>\n\nChoose which of your items to offer:",
+        "🔄 <b>Предложить обмен</b>\n\nВыберите вашу вещь для обмена:",
         parse_mode="HTML",
         reply_markup=exchange_offer_keyboard(eligible)
     )
@@ -121,7 +125,7 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     target_item_id = context.user_data.get("exchange_target_item_id")
 
     if not target_item_id:
-        await query.edit_message_text("❌ Session expired. Please try again.")
+        await query.edit_message_text("❌ Сессия истекла. Попробуйте снова.")
         return
 
     async with SessionLocal() as session:
@@ -129,9 +133,8 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         target_result = await session.execute(select(Item).where(Item.id == target_item_id))
         target_item = target_result.scalar_one_or_none()
-
         if not target_item:
-            await query.edit_message_text("❌ Item not found.")
+            await query.edit_message_text("❌ Вещь не найдена.")
             return
 
         owner_result = await session.execute(select(User).where(User.id == target_item.owner_id))
@@ -151,20 +154,18 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         await session.refresh(proposal)
         proposal_id = proposal.id
 
-        proposer_name = proposer.first_name
-        if proposer.last_name:
-            proposer_name += f" {proposer.last_name}"
-        proposer_tag = f"@{proposer.username}" if proposer.username else f"tg://user?id={proposer.telegram_id}"
-
-        # Notify owner
+        # Уведомляем владельца
         if owner:
+            proposer_name = proposer.first_name
+            if proposer.last_name:
+                proposer_name += f" {proposer.last_name}"
             notif_text = (
-                f"🔄 <b>New Exchange Proposal!</b>\n\n"
-                f"👤 From: {proposer_name}"
+                f"🔄 <b>Новое предложение обмена!</b>\n\n"
+                f"👤 От: {proposer_name}"
                 + (f" (@{proposer.username})" if proposer.username else "") + "\n"
-                f"🎁 They offer: <b>{offered_item.name if offered_item else 'Unknown'}</b>\n"
-                f"🎯 For your: <b>{target_item.name}</b>\n\n"
-                f"Do you accept?"
+                f"🎁 Предлагает: <b>{offered_item.name if offered_item else 'Неизвестно'}</b>\n"
+                f"🎯 За вашу вещь: <b>{target_item.name}</b>\n\n"
+                f"Принять предложение?"
             )
             try:
                 await query.get_bot().send_message(
@@ -178,9 +179,16 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     context.user_data.pop("exchange_target_item_id", None)
     await query.edit_message_text(
-        "✅ <b>Exchange proposal sent!</b>\n\nThe owner will be notified and can accept or decline.",
+        "✅ <b>Предложение обмена отправлено!</b>\n\nВладелец получит уведомление и сможет принять или отклонить его.",
         parse_mode="HTML"
     )
+
+
+async def cancel_exchange_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    context.user_data.pop("exchange_target_item_id", None)
+    await query.edit_message_text("❌ Предложение обмена отменено.")
 
 
 async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -193,7 +201,7 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
         proposal = result.scalar_one_or_none()
 
         if not proposal or proposal.status != "pending":
-            await query.edit_message_text("This proposal is no longer active.")
+            await query.edit_message_text("Это предложение уже неактуально.")
             return
 
         proposal.status = "accepted"
@@ -209,7 +217,7 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
         offered_item = offered_result.scalar_one_or_none()
 
     await query.edit_message_text(
-        "✅ <b>Exchange accepted!</b>\n\nContact each other to arrange the swap.",
+        "✅ <b>Обмен принят!</b>\n\nСвяжитесь друг с другом для организации обмена.",
         parse_mode="HTML"
     )
 
@@ -218,10 +226,10 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
             await query.get_bot().send_message(
                 chat_id=proposer.telegram_id,
                 text=(
-                    f"🎉 <b>Your exchange was accepted!</b>\n\n"
-                    f"Your <b>{offered_item.name if offered_item else 'item'}</b> for "
-                    f"<b>{target_item.name if target_item else 'their item'}</b>.\n\n"
-                    f"Contact the owner to arrange the swap!"
+                    f"🎉 <b>Ваше предложение обмена принято!</b>\n\n"
+                    f"Ваша вещь: <b>{offered_item.name if offered_item else '?'}</b>\n"
+                    f"В обмен на: <b>{target_item.name if target_item else '?'}</b>\n\n"
+                    f"Свяжитесь с владельцем для организации обмена!"
                 ),
                 parse_mode="HTML"
             )
@@ -239,7 +247,7 @@ async def decline_exchange_callback(update: Update, context: ContextTypes.DEFAUL
         proposal = result.scalar_one_or_none()
 
         if not proposal:
-            await query.edit_message_text("Proposal not found.")
+            await query.edit_message_text("Предложение не найдено.")
             return
 
         proposal.status = "declined"
@@ -248,13 +256,13 @@ async def decline_exchange_callback(update: Update, context: ContextTypes.DEFAUL
         proposer_result = await session.execute(select(User).where(User.id == proposal.proposer_id))
         proposer = proposer_result.scalar_one_or_none()
 
-    await query.edit_message_text("❌ <b>Exchange declined.</b>", parse_mode="HTML")
+    await query.edit_message_text("❌ <b>Обмен отклонён.</b>", parse_mode="HTML")
 
     if proposer:
         try:
             await query.get_bot().send_message(
                 chat_id=proposer.telegram_id,
-                text="😔 Your exchange proposal was declined. Don't give up — browse more items!",
+                text="😔 Ваше предложение обмена было отклонено. Не сдавайтесь — ищите другие вещи!",
                 parse_mode="HTML"
             )
         except Exception:

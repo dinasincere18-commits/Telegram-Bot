@@ -1,24 +1,33 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
 
-CATEGORIES = ["👚 Tops", "👖 Bottoms", "👗 Dresses", "🧥 Outerwear", "👟 Shoes", "👜 Bags", "💍 Accessories", "🩱 Swimwear", "🧣 Other"]
-SIZES = ["XS", "S", "M", "L", "XL", "XXL", "36", "37", "38", "39", "40", "41", "42", "43", "44", "One Size"]
-CONDITIONS = ["🌟 New with tags", "✨ Like new", "👍 Good", "👌 Fair", "📦 For parts"]
-COLORS = ["⚫ Black", "⚪ White", "🔴 Red", "🔵 Blue", "🟢 Green", "🟡 Yellow", "🟠 Orange", "🟣 Purple", "🩷 Pink", "🤎 Brown", "🩶 Grey", "🌈 Multicolor"]
+CATEGORIES = ["👚 Верх", "👖 Низ", "👗 Платья", "🧥 Верхняя одежда", "👟 Обувь", "👜 Сумки", "💍 Аксессуары", "🩱 Купальники", "🧣 Другое"]
+SIZES = ["XS", "S", "M", "L", "XL", "XXL", "36", "37", "38", "39", "40", "41", "42", "43", "44", "Один размер"]
+CONDITIONS = ["🌟 Новое с бирками", "✨ Как новое", "👍 Хорошее", "👌 Удовлетворительное", "📦 На запчасти"]
+COLORS = ["⚫ Чёрный", "⚪ Белый", "🔴 Красный", "🔵 Синий", "🟢 Зелёный", "🟡 Жёлтый", "🟠 Оранжевый", "🟣 Фиолетовый", "🩷 Розовый", "🤎 Коричневый", "🩶 Серый", "🌈 Разноцветный"]
 
 CATEGORY_MAP = {
-    "👚 Tops": "tops", "👖 Bottoms": "bottoms", "👗 Dresses": "dresses",
-    "🧥 Outerwear": "outerwear", "👟 Shoes": "shoes", "👜 Bags": "bags",
-    "💍 Accessories": "accessories", "🩱 Swimwear": "swimwear", "🧣 Other": "other"
+    "👚 Верх": "tops", "👖 Низ": "bottoms", "👗 Платья": "dresses",
+    "🧥 Верхняя одежда": "outerwear", "👟 Обувь": "shoes", "👜 Сумки": "bags",
+    "💍 Аксессуары": "accessories", "🩱 Купальники": "swimwear", "🧣 Другое": "other"
 }
 
-CATEGORY_EMOJI = {v: k.split(" ")[0] for k, v in CATEGORY_MAP.items()}
+CATEGORY_RU = {
+    "tops": "Верх", "bottoms": "Низ", "dresses": "Платья",
+    "outerwear": "Верхняя одежда", "shoes": "Обувь", "bags": "Сумки",
+    "accessories": "Аксессуары", "swimwear": "Купальники", "other": "Другое"
+}
+
+CATEGORY_EMOJI = {
+    "tops": "👚", "bottoms": "👖", "dresses": "👗", "outerwear": "🧥",
+    "shoes": "👟", "bags": "👜", "accessories": "💍", "swimwear": "🩱", "other": "🧣"
+}
 
 
 def main_menu_keyboard():
     keyboard = [
-        [KeyboardButton("👗 My Closet"), KeyboardButton("➕ Add Item")],
-        [KeyboardButton("🛍 Marketplace"), KeyboardButton("🔄 Exchanges")],
-        [KeyboardButton("ℹ️ Help")],
+        [KeyboardButton("👗 Мой гардероб"), KeyboardButton("➕ Добавить вещь")],
+        [KeyboardButton("🛍 Маркетплейс"), KeyboardButton("🔄 Обмены")],
+        [KeyboardButton("ℹ️ Помощь")],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
@@ -26,28 +35,28 @@ def main_menu_keyboard():
 def category_keyboard():
     buttons = []
     row = []
-    for i, cat in enumerate(CATEGORIES):
+    for cat in CATEGORIES:
         row.append(InlineKeyboardButton(cat, callback_data=f"cat_{CATEGORY_MAP[cat]}"))
         if len(row) == 2:
             buttons.append(row)
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("❌ Cancel", callback_data="cancel")])
+    buttons.append([InlineKeyboardButton("❌ Отмена", callback_data="cancel")])
     return InlineKeyboardMarkup(buttons)
 
 
 def size_keyboard():
     buttons = []
     row = []
-    for i, size in enumerate(SIZES):
+    for size in SIZES:
         row.append(InlineKeyboardButton(size, callback_data=f"size_{size}"))
         if len(row) == 4:
             buttons.append(row)
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("⏭ Skip", callback_data="size_skip")])
+    buttons.append([InlineKeyboardButton("⏭ Пропустить", callback_data="size_skip")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -59,23 +68,24 @@ def condition_keyboard():
 def color_keyboard():
     buttons = []
     row = []
-    for i, color in enumerate(COLORS):
-        row.append(InlineKeyboardButton(color, callback_data=f"color_{color.split(' ')[1]}"))
+    for color in COLORS:
+        color_name = color.split(" ", 1)[1]
+        row.append(InlineKeyboardButton(color, callback_data=f"color_{color_name}"))
         if len(row) == 2:
             buttons.append(row)
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("⏭ Skip", callback_data="color_skip")])
+    buttons.append([InlineKeyboardButton("⏭ Пропустить", callback_data="color_skip")])
     return InlineKeyboardMarkup(buttons)
 
 
 def item_status_keyboard(item_id: int):
     buttons = [
-        [InlineKeyboardButton("💰 For Sale", callback_data=f"status_sale_{item_id}"),
-         InlineKeyboardButton("🔄 For Exchange", callback_data=f"status_exchange_{item_id}")],
-        [InlineKeyboardButton("🏠 Keep in Closet", callback_data=f"status_closet_{item_id}")],
-        [InlineKeyboardButton("🗑 Delete Item", callback_data=f"delete_{item_id}")],
+        [InlineKeyboardButton("💰 На продажу", callback_data=f"status_sale_{item_id}"),
+         InlineKeyboardButton("🔄 На обмен", callback_data=f"status_exchange_{item_id}")],
+        [InlineKeyboardButton("🏠 Оставить в гардеробе", callback_data=f"status_closet_{item_id}")],
+        [InlineKeyboardButton("🗑 Удалить вещь", callback_data=f"delete_{item_id}")],
     ]
     return InlineKeyboardMarkup(buttons)
 
@@ -83,23 +93,25 @@ def item_status_keyboard(item_id: int):
 def item_actions_keyboard(item_id: int, owner_telegram_id: int, status: str, is_owner: bool):
     buttons = []
     if is_owner:
-        buttons.append([InlineKeyboardButton("⚙️ Manage", callback_data=f"manage_{item_id}")])
+        buttons.append([InlineKeyboardButton("⚙️ Управление", callback_data=f"manage_{item_id}")])
     else:
         if status == "for_sale":
-            buttons.append([InlineKeyboardButton(f"💬 Contact Seller", url=f"tg://user?id={owner_telegram_id}")])
+            buttons.append([InlineKeyboardButton("💬 Написать продавцу", url=f"tg://user?id={owner_telegram_id}")])
         if status == "for_exchange":
-            buttons.append([InlineKeyboardButton("🔄 Propose Exchange", callback_data=f"propose_{item_id}")])
-        buttons.append([InlineKeyboardButton("💬 Contact Owner", url=f"tg://user?id={owner_telegram_id}")])
+            buttons.append([InlineKeyboardButton("🔄 Предложить обмен", callback_data=f"propose_{item_id}")])
+            buttons.append([InlineKeyboardButton("💬 Написать владельцу", url=f"tg://user?id={owner_telegram_id}")])
+        if status == "for_sale":
+            buttons.append([InlineKeyboardButton("💬 Написать продавцу", url=f"tg://user?id={owner_telegram_id}")])
     return InlineKeyboardMarkup(buttons)
 
 
 def marketplace_filter_keyboard():
     buttons = [
-        [InlineKeyboardButton("📂 By Category", callback_data="filter_category"),
-         InlineKeyboardButton("📏 By Size", callback_data="filter_size")],
-        [InlineKeyboardButton("🏷 For Sale", callback_data="filter_sale"),
-         InlineKeyboardButton("🔄 For Exchange", callback_data="filter_exchange")],
-        [InlineKeyboardButton("🔍 All Items", callback_data="filter_all")],
+        [InlineKeyboardButton("📂 По категории", callback_data="filter_category"),
+         InlineKeyboardButton("📏 По размеру", callback_data="filter_size")],
+        [InlineKeyboardButton("🏷 Продажа", callback_data="filter_sale"),
+         InlineKeyboardButton("🔄 Обмен", callback_data="filter_exchange")],
+        [InlineKeyboardButton("🔍 Все вещи", callback_data="filter_all")],
     ]
     return InlineKeyboardMarkup(buttons)
 
@@ -114,7 +126,7 @@ def filter_category_keyboard():
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("🔙 Back", callback_data="back_market")])
+    buttons.append([InlineKeyboardButton("🔙 Назад", callback_data="back_market")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -128,7 +140,7 @@ def filter_size_keyboard():
             row = []
     if row:
         buttons.append(row)
-    buttons.append([InlineKeyboardButton("🔙 Back", callback_data="back_market")])
+    buttons.append([InlineKeyboardButton("🔙 Назад", callback_data="back_market")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -138,13 +150,13 @@ def exchange_offer_keyboard(items):
         emoji = CATEGORY_EMOJI.get(item.category, "👕")
         label = f"{emoji} {item.name}"
         buttons.append([InlineKeyboardButton(label, callback_data=f"offer_{item.id}")])
-    buttons.append([InlineKeyboardButton("❌ Cancel", callback_data="cancel")])
+    buttons.append([InlineKeyboardButton("❌ Отмена", callback_data="cancel_exchange")])
     return InlineKeyboardMarkup(buttons)
 
 
 def confirm_exchange_keyboard(proposal_id: int):
     buttons = [
-        [InlineKeyboardButton("✅ Accept", callback_data=f"accept_{proposal_id}"),
-         InlineKeyboardButton("❌ Decline", callback_data=f"decline_{proposal_id}")]
+        [InlineKeyboardButton("✅ Принять", callback_data=f"accept_{proposal_id}"),
+         InlineKeyboardButton("❌ Отклонить", callback_data=f"decline_{proposal_id}")]
     ]
     return InlineKeyboardMarkup(buttons)

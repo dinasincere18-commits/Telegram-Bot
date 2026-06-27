@@ -1,7 +1,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
-from database import SessionLocal, Item, User
+from database import SessionLocal, Item
 from helpers import get_or_create_user, get_user_items, format_item_card
 from keyboards import main_menu_keyboard, item_status_keyboard
 
@@ -13,14 +13,14 @@ async def mycloset_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if not items:
         await update.message.reply_text(
-            "👗 Your closet is empty!\n\nTap ➕ <b>Add Item</b> to add your first piece.",
+            "👗 Ваш гардероб пуст!\n\nНажмите ➕ <b>Добавить вещь</b>, чтобы добавить первую вещь.",
             parse_mode="HTML",
             reply_markup=main_menu_keyboard()
         )
         return
 
     await update.message.reply_text(
-        f"👗 <b>My Closet</b> — {len(items)} item(s)\n\nTap an item to manage it:",
+        f"👗 <b>Мой гардероб</b> — {len(items)} вещ(и)\n\nНажмите на вещь для управления:",
         parse_mode="HTML",
         reply_markup=main_menu_keyboard()
     )
@@ -51,7 +51,7 @@ async def manage_item_callback(update: Update, context: ContextTypes.DEFAULT_TYP
         result = await session.execute(select(Item).where(Item.id == item_id))
         item = result.scalar_one_or_none()
         if not item:
-            await query.edit_message_caption("Item not found.")
+            await query.answer("Вещь не найдена.", show_alert=True)
             return
 
     await query.edit_message_reply_markup(reply_markup=item_status_keyboard(item_id))
@@ -66,28 +66,27 @@ async def status_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     status_map = {"sale": "for_sale", "exchange": "for_exchange", "closet": "closet"}
     new_status = status_map.get(status_key, "closet")
-    status_label = {"for_sale": "💰 For Sale", "for_exchange": "🔄 For Exchange", "closet": "🏠 In Closet"}[new_status]
+    status_label = {
+        "for_sale": "💰 На продажу",
+        "for_exchange": "🔄 На обмен",
+        "closet": "🏠 В гардеробе"
+    }[new_status]
 
     async with SessionLocal() as session:
         result = await session.execute(select(Item).where(Item.id == item_id))
         item = result.scalar_one_or_none()
         if not item:
-            await query.answer("Item not found.", show_alert=True)
+            await query.answer("Вещь не найдена.", show_alert=True)
             return
 
         if new_status == "for_sale" and not item.price:
             context.user_data["awaiting_price_for"] = item_id
             context.user_data["pending_status"] = new_status
-            await query.edit_message_caption(
-                caption=f"{query.message.caption}\n\n💵 Enter a price in ₴ (or type 0 to skip):",
-                parse_mode="HTML"
-            )
-            return
 
         item.status = new_status
         await session.commit()
 
-    await query.answer(f"Status updated: {status_label}", show_alert=True)
+    await query.answer(f"Статус обновлён: {status_label}", show_alert=True)
     await query.edit_message_reply_markup(reply_markup=item_status_keyboard(item_id))
 
 
@@ -103,4 +102,4 @@ async def delete_item_callback(update: Update, context: ContextTypes.DEFAULT_TYP
             await session.delete(item)
             await session.commit()
 
-    await query.edit_message_caption("🗑 Item deleted.", parse_mode="HTML")
+    await query.edit_message_caption("🗑 Вещь удалена.", parse_mode="HTML")

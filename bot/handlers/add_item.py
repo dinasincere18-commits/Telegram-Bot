@@ -1,21 +1,20 @@
 from telegram import Update
 from telegram.ext import ContextTypes, ConversationHandler
-from sqlalchemy import select
-from database import SessionLocal, Item, User
+from database import SessionLocal, Item
 from helpers import get_or_create_user
 from keyboards import (
     main_menu_keyboard, category_keyboard, size_keyboard,
-    condition_keyboard, color_keyboard, item_status_keyboard, CATEGORY_MAP
+    condition_keyboard, color_keyboard, item_status_keyboard
 )
 
-# Conversation states
+# Состояния диалога
 PHOTO, NAME, CATEGORY, BRAND, COLOR, SIZE, CONDITION, DESCRIPTION, PRICE_OPT = range(9)
 
 
 async def add_item_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "📸 <b>Add New Item</b>\n\nSend me a photo of your item:",
+        "📸 <b>Добавление вещи</b>\n\nОтправьте фото вашей вещи:",
         parse_mode="HTML"
     )
     return PHOTO
@@ -23,14 +22,14 @@ async def add_item_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def photo_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message.photo:
-        await update.message.reply_text("Please send a photo.")
+        await update.message.reply_text("Пожалуйста, отправьте фото.")
         return PHOTO
 
     photo = update.message.photo[-1]
     context.user_data["photo_file_id"] = photo.file_id
 
     await update.message.reply_text(
-        "✏️ Give your item a name (e.g. 'Blue Levi's Jeans', 'Nike Air Max 90'):"
+        "✏️ Введите название вещи (например: «Синие джинсы Levi's», «Кроссовки Nike Air Max»):"
     )
     return NAME
 
@@ -38,7 +37,7 @@ async def photo_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def name_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["name"] = update.message.text.strip()
     await update.message.reply_text(
-        "📂 Choose a category:",
+        "📂 Выберите категорию:",
         reply_markup=category_keyboard()
     )
     return CATEGORY
@@ -50,14 +49,14 @@ async def category_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "cancel":
         context.user_data.clear()
-        await query.edit_message_text("❌ Cancelled.")
+        await query.edit_message_text("❌ Добавление отменено.")
         return ConversationHandler.END
 
     category = query.data.replace("cat_", "")
     context.user_data["category"] = category
 
     await query.edit_message_text(
-        "🏷 Enter the brand name (e.g. Zara, Nike, H&M) or type <b>skip</b> to skip:",
+        "🏷 Введите бренд (например: Zara, Nike, H&M) или напишите <b>пропустить</b>:",
         parse_mode="HTML"
     )
     return BRAND
@@ -65,9 +64,9 @@ async def category_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def brand_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
-    context.user_data["brand"] = None if text.lower() == "skip" else text
+    context.user_data["brand"] = None if text.lower() in ("пропустить", "skip") else text
 
-    await update.message.reply_text("🎨 Choose a color:", reply_markup=color_keyboard())
+    await update.message.reply_text("🎨 Выберите цвет:", reply_markup=color_keyboard())
     return COLOR
 
 
@@ -80,7 +79,7 @@ async def color_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         context.user_data["color"] = query.data.replace("color_", "")
 
-    await query.edit_message_text("📏 Choose a size:", reply_markup=size_keyboard())
+    await query.edit_message_text("📏 Выберите размер:", reply_markup=size_keyboard())
     return SIZE
 
 
@@ -93,7 +92,7 @@ async def size_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         context.user_data["size"] = query.data.replace("size_", "")
 
-    await query.edit_message_text("🔧 What's the condition?", reply_markup=condition_keyboard())
+    await query.edit_message_text("🔧 Выберите состояние вещи:", reply_markup=condition_keyboard())
     return CONDITION
 
 
@@ -104,8 +103,8 @@ async def condition_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     context.user_data["condition"] = query.data.replace("cond_", "")
 
     await query.edit_message_text(
-        "📝 Add a description (optional — type <b>skip</b> to skip):\n\n"
-        "E.g. 'Worn twice, no defects, comes with original box'",
+        "📝 Добавьте описание или напишите <b>пропустить</b>:\n\n"
+        "Например: «Носила 2 раза, без дефектов, в комплекте с коробкой»",
         parse_mode="HTML"
     )
     return DESCRIPTION
@@ -113,10 +112,10 @@ async def condition_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 async def description_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
-    context.user_data["description"] = None if text.lower() == "skip" else text
+    context.user_data["description"] = None if text.lower() in ("пропустить", "skip") else text
 
     await update.message.reply_text(
-        "💵 Enter a price in ₴ (type <b>0</b> or <b>skip</b> to leave it open):",
+        "💵 Укажите цену в ₴ или напишите <b>0</b> / <b>пропустить</b>:",
         parse_mode="HTML"
     )
     return PRICE_OPT
@@ -124,13 +123,13 @@ async def description_received(update: Update, context: ContextTypes.DEFAULT_TYP
 
 async def price_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
-    if text.lower() == "skip" or text == "0":
+    if text.lower() in ("пропустить", "skip", "0"):
         price = None
     else:
         try:
             price = int(text)
         except ValueError:
-            await update.message.reply_text("Please enter a number or type 'skip'.")
+            await update.message.reply_text("Пожалуйста, введите число или напишите «пропустить».")
             return PRICE_OPT
 
     photo_file_id = context.user_data["photo_file_id"]
@@ -167,11 +166,11 @@ async def price_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_photo(
         photo=photo_file_id,
         caption=(
-            "✅ <b>Item added to your closet!</b>\n\n"
-            "Now set its status:\n"
-            "• <b>💰 For Sale</b> — list it on the marketplace\n"
-            "• <b>🔄 For Exchange</b> — offer it for swap\n"
-            "• <b>🏠 Keep in Closet</b> — just store it privately"
+            "✅ <b>Вещь добавлена в гардероб!</b>\n\n"
+            "Выберите статус:\n"
+            "• <b>💰 На продажу</b> — разместить на маркетплейсе\n"
+            "• <b>🔄 На обмен</b> — предложить для обмена\n"
+            "• <b>🏠 Оставить в гардеробе</b> — хранить приватно"
         ),
         parse_mode="HTML",
         reply_markup=item_status_keyboard(item_id)
@@ -182,5 +181,5 @@ async def price_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def cancel_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.message.reply_text("❌ Cancelled.", reply_markup=main_menu_keyboard())
+    await update.message.reply_text("❌ Действие отменено.", reply_markup=main_menu_keyboard())
     return ConversationHandler.END
