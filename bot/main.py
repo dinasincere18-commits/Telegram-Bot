@@ -1,11 +1,20 @@
 import os
 import sys
 import logging
+from pathlib import Path
+
+from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import (
     Application, CommandHandler, MessageHandler, CallbackQueryHandler,
     ConversationHandler, filters
 )
+
+# .env рядом с ботом или в корне репозитория
+_BOT_DIR = Path(__file__).resolve().parent
+load_dotenv(_BOT_DIR / ".env")
+load_dotenv(_BOT_DIR.parent / ".env")
+
 from database import init_db
 from handlers.start import start_handler, help_handler
 from handlers.closet import mycloset_handler, manage_item_callback, status_callback, delete_item_callback

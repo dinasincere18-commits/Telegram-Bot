@@ -1,3 +1,4 @@
+from html import escape
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import User, Item, ExchangeProposal
@@ -67,26 +68,26 @@ def format_item_card(item: Item, owner: User = None) -> str:
     )
 
     lines = [
-        f"{emoji} <b>{item.name}</b>",
-        f"📂 Категория: {category_ru}",
+        f"{emoji} <b>{escape(item.name or '')}</b>",
+        f"📂 Категория: {escape(str(category_ru))}",
     ]
     if item.brand:
-        lines.append(f"🏷 Бренд: {item.brand}")
+        lines.append(f"🏷 Бренд: {escape(item.brand)}")
     if item.color:
-        lines.append(f"🎨 Цвет: {item.color}")
+        lines.append(f"🎨 Цвет: {escape(item.color)}")
     if item.size:
-        lines.append(f"📏 Размер: {item.size}")
-    lines.append(f"🔧 Состояние: {condition_label}")
+        lines.append(f"📏 Размер: {escape(item.size)}")
+    lines.append(f"🔧 Состояние: {escape(str(condition_label))}")
     if item.description:
-        lines.append(f"📝 {item.description}")
+        lines.append(f"📝 {escape(item.description)}")
     if item.price:
-        lines.append(f"💵 Цена: {item.price} ₴")
+        lines.append(f"💵 Цена: {escape(str(item.price))} ₴")
     lines.append(f"📊 Статус: {status_label}")
     if owner:
-        name = owner.first_name
+        name = owner.first_name or ""
         if owner.last_name:
             name += f" {owner.last_name}"
-        lines.append(f"👤 Владелец: {name}")
+        lines.append(f"👤 Владелец: {escape(name)}")
         if owner.username:
-            lines.append(f"   @{owner.username}")
+            lines.append(f"   @{escape(owner.username)}")
     return "\n".join(lines)

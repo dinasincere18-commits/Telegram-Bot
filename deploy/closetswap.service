@@ -1,0 +1,18 @@
+[Unit]
+Description=ClosetSwap Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=closetswap
+Group=closetswap
+WorkingDirectory=/opt/closetswap/bot
+EnvironmentFile=/opt/closetswap/.env
+ExecStart=/opt/closetswap/.venv/bin/python main.py
+Restart=always
+RestartSec=5
+# Без исходящих ограничений — боту нужен доступ к api.telegram.org
+
+[Install]
+WantedBy=multi-user.target

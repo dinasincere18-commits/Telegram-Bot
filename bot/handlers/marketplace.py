@@ -1,3 +1,4 @@
+from html import escape
 from telegram import Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
@@ -101,6 +102,15 @@ async def propose_exchange_callback(update: Update, context: ContextTypes.DEFAUL
 
     async with SessionLocal() as session:
         user = await get_or_create_user(session, query.from_user)
+        target_result = await session.execute(select(Item).where(Item.id == target_item_id))
+        target_item = target_result.scalar_one_or_none()
+        if not target_item or target_item.status != "for_exchange":
+            await query.answer("Эта вещь недоступна для обмена.", show_alert=True)
+            return
+        if target_item.owner_id == user.id:
+            await query.answer("Нельзя предложить обмен на свою вещь.", show_alert=True)
+            return
+
         my_items = await get_user_items(session, user.id)
         eligible = [i for i in my_items if i.status in ("closet", "for_exchange")]
 
@@ -136,12 +146,24 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         if not target_item:
             await query.edit_message_text("❌ Вещь не найдена.")
             return
+        if target_item.owner_id == proposer.id:
+            await query.edit_message_text("❌ Нельзя предложить обмен на свою вещь.")
+            return
+        if target_item.status != "for_exchange":
+            await query.edit_message_text("❌ Эта вещь больше не доступна для обмена.")
+            return
 
         owner_result = await session.execute(select(User).where(User.id == target_item.owner_id))
         owner = owner_result.scalar_one_or_none()
 
         offered_result = await session.execute(select(Item).where(Item.id == offered_item_id))
         offered_item = offered_result.scalar_one_or_none()
+        if not offered_item or offered_item.owner_id != proposer.id:
+            await query.edit_message_text("❌ Можно предложить только свою вещь.")
+            return
+        if offered_item.status not in ("closet", "for_exchange"):
+            await query.edit_message_text("❌ Эта вещь недоступна для обмена.")
+            return
 
         proposal = ExchangeProposal(
             proposer_id=proposer.id,
@@ -156,15 +178,15 @@ async def offer_item_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         # Уведомляем владельца
         if owner:
-            proposer_name = proposer.first_name
+            proposer_name = proposer.first_name or ""
             if proposer.last_name:
                 proposer_name += f" {proposer.last_name}"
             notif_text = (
                 f"🔄 <b>Новое предложение обмена!</b>\n\n"
-                f"👤 От: {proposer_name}"
-                + (f" (@{proposer.username})" if proposer.username else "") + "\n"
-                f"🎁 Предлагает: <b>{offered_item.name if offered_item else 'Неизвестно'}</b>\n"
-                f"🎯 За вашу вещь: <b>{target_item.name}</b>\n\n"
+                f"👤 От: {escape(proposer_name)}"
+                + (f" (@{escape(proposer.username)})" if proposer.username else "") + "\n"
+                f"🎁 Предлагает: <b>{escape(offered_item.name)}</b>\n"
+                f"🎯 За вашу вещь: <b>{escape(target_item.name)}</b>\n\n"
                 f"Принять предложение?"
             )
             try:
@@ -197,6 +219,7 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
     proposal_id = int(query.data.replace("accept_", ""))
 
     async with SessionLocal() as session:
+        user = await get_or_create_user(session, query.from_user)
         result = await session.execute(select(ExchangeProposal).where(ExchangeProposal.id == proposal_id))
         proposal = result.scalar_one_or_none()
 
@@ -204,14 +227,17 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
             await query.edit_message_text("Это предложение уже неактуально.")
             return
 
+        target_result = await session.execute(select(Item).where(Item.id == proposal.target_item_id))
+        target_item = target_result.scalar_one_or_none()
+        if not target_item or target_item.owner_id != user.id:
+            await query.answer("Нет доступа к этому предложению.", show_alert=True)
+            return
+
         proposal.status = "accepted"
         await session.commit()
 
         proposer_result = await session.execute(select(User).where(User.id == proposal.proposer_id))
         proposer = proposer_result.scalar_one_or_none()
-
-        target_result = await session.execute(select(Item).where(Item.id == proposal.target_item_id))
-        target_item = target_result.scalar_one_or_none()
 
         offered_result = await session.execute(select(Item).where(Item.id == proposal.offered_item_id))
         offered_item = offered_result.scalar_one_or_none()
@@ -227,8 +253,8 @@ async def accept_exchange_callback(update: Update, context: ContextTypes.DEFAULT
                 chat_id=proposer.telegram_id,
                 text=(
                     f"🎉 <b>Ваше предложение обмена принято!</b>\n\n"
-                    f"Ваша вещь: <b>{offered_item.name if offered_item else '?'}</b>\n"
-                    f"В обмен на: <b>{target_item.name if target_item else '?'}</b>\n\n"
+                    f"Ваша вещь: <b>{escape(offered_item.name) if offered_item else '?'}</b>\n"
+                    f"В обмен на: <b>{escape(target_item.name) if target_item else '?'}</b>\n\n"
                     f"Свяжитесь с владельцем для организации обмена!"
                 ),
                 parse_mode="HTML"
@@ -243,11 +269,18 @@ async def decline_exchange_callback(update: Update, context: ContextTypes.DEFAUL
     proposal_id = int(query.data.replace("decline_", ""))
 
     async with SessionLocal() as session:
+        user = await get_or_create_user(session, query.from_user)
         result = await session.execute(select(ExchangeProposal).where(ExchangeProposal.id == proposal_id))
         proposal = result.scalar_one_or_none()
 
         if not proposal:
             await query.edit_message_text("Предложение не найдено.")
+            return
+
+        target_result = await session.execute(select(Item).where(Item.id == proposal.target_item_id))
+        target_item = target_result.scalar_one_or_none()
+        if not target_item or target_item.owner_id != user.id:
+            await query.answer("Нет доступа к этому предложению.", show_alert=True)
             return
 
         proposal.status = "declined"

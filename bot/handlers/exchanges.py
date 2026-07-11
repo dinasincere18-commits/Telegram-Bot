@@ -1,3 +1,4 @@
+from html import escape
 from telegram import Update
 from telegram.ext import ContextTypes
 from sqlalchemy import select
@@ -51,14 +52,14 @@ async def exchanges_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 target_item = target_result.scalar_one_or_none()
 
                 status_emoji = {"pending": "⏳", "accepted": "✅", "declined": "❌"}.get(proposal.status, "❓")
-                proposer_name = proposer.first_name if proposer else "Неизвестно"
+                proposer_name = escape(proposer.first_name) if proposer and proposer.first_name else "Неизвестно"
                 status_ru = {"pending": "Ожидает", "accepted": "Принят", "declined": "Отклонён"}.get(proposal.status, proposal.status)
 
                 text = (
                     f"{status_emoji} От <b>{proposer_name}</b>"
-                    + (f" (@{proposer.username})" if proposer and proposer.username else "") + "\n"
-                    f"Предлагает: <b>{offered_item.name if offered_item else '?'}</b>\n"
-                    f"За вашу вещь: <b>{target_item.name if target_item else '?'}</b>\n"
+                    + (f" (@{escape(proposer.username)})" if proposer and proposer.username else "") + "\n"
+                    f"Предлагает: <b>{escape(offered_item.name) if offered_item else '?'}</b>\n"
+                    f"За вашу вещь: <b>{escape(target_item.name) if target_item else '?'}</b>\n"
                     f"Статус: {status_ru}"
                 )
 
@@ -81,8 +82,8 @@ async def exchanges_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 status_emoji = {"pending": "⏳", "accepted": "✅", "declined": "❌"}.get(proposal.status, "❓")
                 status_ru = {"pending": "Ожидает", "accepted": "Принят", "declined": "Отклонён"}.get(proposal.status, proposal.status)
                 text = (
-                    f"{status_emoji} Вы предложили: <b>{offered_item.name if offered_item else '?'}</b>\n"
-                    f"За: <b>{target_item.name if target_item else '?'}</b>\n"
+                    f"{status_emoji} Вы предложили: <b>{escape(offered_item.name) if offered_item else '?'}</b>\n"
+                    f"За: <b>{escape(target_item.name) if target_item else '?'}</b>\n"
                     f"Статус: {status_ru}"
                 )
                 await update.message.reply_text(text, parse_mode="HTML")

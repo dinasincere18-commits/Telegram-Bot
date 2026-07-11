@@ -1,0 +1,66 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_PASSWORD }}
+          port: 22
+          timeout: 60s
+          command_timeout: 20m
+          script_stop: true
+          envs: TELEGRAM_BOT_TOKEN,REPO_URL
+          script: |
+            set -euo pipefail
+            export DEBIAN_FRONTEND=noninteractive
+
+            if ! command -v docker >/dev/null 2>&1; then
+              curl -fsSL https://get.docker.com | sh
+            fi
+            if ! docker compose version >/dev/null 2>&1; then
+              apt-get update -y
+              apt-get install -y docker-compose-plugin || true
+            fi
+            if ! command -v git >/dev/null 2>&1; then
+              apt-get update -y
+              apt-get install -y git
+            fi
+
+            mkdir -p /opt/closetswap
+            if [ ! -d /opt/closetswap/.git ]; then
+              rm -rf /opt/closetswap
+              git clone "$REPO_URL" /opt/closetswap
+            fi
+
+            cd /opt/closetswap
+            git remote set-url origin "$REPO_URL"
+            git fetch origin main
+            git reset --hard origin/main
+
+            umask 077
+            printf '%s\n' \
+              "TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}" \
+              "DATABASE_URL=sqlite+aiosqlite:////app/data/wardrobe.db" \
+              > .env
+            chmod 600 .env
+
+            docker compose up -d --build
+            docker compose ps
+            docker compose logs --tail=30 bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          REPO_URL: ${{ secrets.REPO_URL }}

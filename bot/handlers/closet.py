@@ -48,10 +48,14 @@ async def manage_item_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     item_id = int(query.data.split("_")[1])
 
     async with SessionLocal() as session:
+        user = await get_or_create_user(session, query.from_user)
         result = await session.execute(select(Item).where(Item.id == item_id))
         item = result.scalar_one_or_none()
         if not item:
             await query.answer("Вещь не найдена.", show_alert=True)
+            return
+        if item.owner_id != user.id:
+            await query.answer("Нет доступа к этой вещи.", show_alert=True)
             return
 
     await query.edit_message_reply_markup(reply_markup=item_status_keyboard(item_id))
@@ -73,10 +77,14 @@ async def status_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }[new_status]
 
     async with SessionLocal() as session:
+        user = await get_or_create_user(session, query.from_user)
         result = await session.execute(select(Item).where(Item.id == item_id))
         item = result.scalar_one_or_none()
         if not item:
             await query.answer("Вещь не найдена.", show_alert=True)
+            return
+        if item.owner_id != user.id:
+            await query.answer("Нет доступа к этой вещи.", show_alert=True)
             return
 
         if new_status == "for_sale" and not item.price:
@@ -96,10 +104,17 @@ async def delete_item_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     item_id = int(query.data.split("_")[1])
 
     async with SessionLocal() as session:
+        user = await get_or_create_user(session, query.from_user)
         result = await session.execute(select(Item).where(Item.id == item_id))
         item = result.scalar_one_or_none()
-        if item:
-            await session.delete(item)
-            await session.commit()
+        if not item:
+            await query.answer("Вещь не найдена.", show_alert=True)
+            return
+        if item.owner_id != user.id:
+            await query.answer("Нет доступа к этой вещи.", show_alert=True)
+            return
+
+        await session.delete(item)
+        await session.commit()
 
     await query.edit_message_caption("🗑 Вещь удалена.", parse_mode="HTML")

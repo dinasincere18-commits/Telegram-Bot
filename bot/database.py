@@ -1,10 +1,27 @@
+import os
+from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy import String, Integer, BigInteger, Boolean, DateTime, Text, ForeignKey, func
 from datetime import datetime
 from typing import Optional, List
 
-DATABASE_URL = "sqlite+aiosqlite:///data/wardrobe.db"
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    "sqlite+aiosqlite:///data/wardrobe.db",
+)
+
+
+def _ensure_sqlite_parent_dir(url: str) -> None:
+    """Создаёт каталог для SQLite-файла, если URL указывает на локальный файл."""
+    if not url.startswith("sqlite") or ":///" not in url:
+        return
+    db_path = Path(url.split(":///", 1)[1])
+    if db_path.parent and str(db_path.parent) not in (".", ""):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+
+_ensure_sqlite_parent_dir(DATABASE_URL)
 
 engine = create_async_engine(DATABASE_URL, echo=False)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
