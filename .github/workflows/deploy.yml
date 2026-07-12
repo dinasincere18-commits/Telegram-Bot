@@ -18,11 +18,11 @@ jobs:
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
           port: 22
           timeout: 60s
           command_timeout: 20m
-          script_stop: true
+          request_pty: true
           envs: TELEGRAM_BOT_TOKEN,REPO_URL
           script: |
             set -euo pipefail
